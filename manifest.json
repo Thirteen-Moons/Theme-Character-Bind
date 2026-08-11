@@ -1,0 +1,15 @@
+{   
+    "name": "Theme-Character-Bind",
+    "display_name": "十三的衣橱：角色美化绑定",
+    "description": "将界面主题和背景填充设置绑定到角色和群组",
+    "loading_order": 102,
+    "requires": [],
+    "optional": [],
+    "origin": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "Thirteen-Moons",
+    "version": "1.0.0",
+    "homePage": "",
+    "auto_update": false
+}

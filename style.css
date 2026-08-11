@@ -1,0 +1,117 @@
+/* =========================
+Copyright (c) 2026 Thirteen-Moons
+Licensed under AGPL-3.0
+Derivative works must retain attribution to Thirteen-Moons
+========================= */
+
+/* Theme Character Bind v1.0.0- 扩展样式 */
+
+#theme-character-bind-settings {
+    color: var(--SmartThemeBodyColor);
+}
+
+#theme-character-bind-settings .inline-drawer-content {
+    padding: 0 4px 4px;
+}
+
+.tcb-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+}
+
+.tcb-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    color: var(--SmartThemeBodyColor);
+    font-size: 0.95em;
+}
+
+.tcb-toggle input[type="checkbox"] {
+    margin: 0;
+    cursor: pointer;
+}
+
+.tcb-table-container {
+    max-height: 450px;
+    overflow-y: auto;
+    margin-top: 8px;
+}
+
+.tcb-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85em;
+}
+
+.tcb-table th {
+    text-align: left;
+    padding: 6px 4px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+    color: var(--SmartThemeBodyColor);
+    font-weight: bold;
+    position: sticky;
+    top: 0;
+    background-color: var(--SmartThemeBlurTintColor);
+    z-index: 1;
+}
+
+.tcb-table td {
+    padding: 4px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+    vertical-align: middle;
+}
+
+.tcb-table tbody tr:hover {
+    background-color: var(--SmartThemeChatTintColor);
+}
+
+.tcb-name {
+    font-weight: 500;
+    white-space: nowrap;
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tcb-center {
+    text-align: center;
+}
+
+.tcb-card-indicator {
+    font-size: 0.85em;
+    margin-left: 4px;
+    opacity: 0.8;
+    cursor: help;
+}
+
+.tcb-theme-select,
+.tcb-fitting-select {
+    width: 100%;
+    min-width: 90px;
+    font-size: 0.9em;
+}
+
+.tcb-table input[type="checkbox"] {
+    cursor: pointer;
+}
+
+.tcb-footer {
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px solid var(--SmartThemeBorderColor);
+    color: var(--SmartThemeBodyColor);
+    opacity: 0.8;
+    font-size: 0.95em;
+}
+
+.tcb-table select:disabled,
+.tcb-table input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
