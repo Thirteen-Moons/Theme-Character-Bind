@@ -3,16 +3,17 @@
 // Derivative works must retain attribution to Thirteen-Moons
 
 /**
- * Theme Character Bind v1.0.0 - SillyTavern Extension
+ * Theme Character Bind v1.0.1 - SillyTavern Extension
  * 将UI主题预设和背景展开方式与角色/群聊绑定
  */
 
 // ========== 导入依赖 ==========
 import { eventSource, event_types } from '../../../events.js';
-import { this_chid, characters } from '../../../../script.js';
+import { this_chid, characters, saveSettingsDebounced } from '../../../../script.js';
 import { groups, selected_group } from '../../../group-chats.js';
 import { background_settings } from '../../../backgrounds.js';
 import { writeExtensionField } from '../../../extensions.js';
+import { getPresetManager } from '../../../preset-manager.js';
 
 // ========== 常量 ==========
 const EXTENSION_NAME = 'theme-character-bind';
@@ -35,6 +36,7 @@ let isApplying = false;
 let lastAppliedEntityId = null;
 let applyTimeout = null;
 let themeObserver = null;
+let presetObserver = null;
 
 // ========== 工具函数 ==========
 
@@ -137,14 +139,15 @@ function getEffectiveBinding(entityId) {
 
     // 优先级1：本地启用了绑定 + 勾选了存储于角色卡 + 角色卡有数据
     if (localBinding.bindEnabled && localBinding.storeInCard && cardBinding) {
-        // 如果角色卡数据与本地缓存不一致，同步更新本地缓存
         const needsSync = localBinding.themePreset !== cardBinding.themePreset ||
-                          localBinding.bgFitting !== cardBinding.bgFitting;
+                          localBinding.bgFitting !== cardBinding.bgFitting ||
+                          localBinding.apiPreset !== cardBinding.apiPreset;
         if (needsSync) {
             console.log(`[${EXTENSION_NAME}] ${entityId}: 优先级1 - 角色卡数据已更新，同步到本地`);
             extensionSettings.bindings[entityId] = {
                 themePreset: cardBinding.themePreset || '',
                 bgFitting: cardBinding.bgFitting || '',
+                apiPreset: cardBinding.apiPreset || '',
                 bindEnabled: true,
                 storeInCard: true,
             };
@@ -162,11 +165,11 @@ function getEffectiveBinding(entityId) {
         extensionSettings.bindings[entityId] = {
             themePreset: cardBinding.themePreset || '',
             bgFitting: cardBinding.bgFitting || '',
+            apiPreset: cardBinding.apiPreset || '',
             bindEnabled: true,
             storeInCard: true,
         };
         saveLocalSettings();
-        // 数据同步后刷新面板
         tryBuildSettingsPanel();
         return cardBinding;
     }
@@ -198,7 +201,9 @@ async function saveBinding(entityId, binding) {
         if (charIndex !== -1) {
             try {
                 await writeExtensionField(charIndex, EXTENSION_NAME, binding);
+                console.log(`[${EXTENSION_NAME}] 已持久化到角色卡: ${entityId}`);
             } catch (e) {
+                console.error(`[${EXTENSION_NAME}] 持久化到角色卡失败:`, e);
                 toastr.error(`保存到角色卡失败: ${getEntityDisplayName(entityId)}`, '主题角色绑定');
             }
         }
@@ -252,6 +257,33 @@ function applyBackgroundFitting(fitting) {
 }
 
 /**
+ * 应用聊天补全预设
+ * @param {string} presetName
+ */
+function applyApiPreset(presetName) {
+    if (!presetName) return;
+
+    const $preset = $('#settings_preset_openai');
+    if (!$preset.length) {
+        console.warn(`[${EXTENSION_NAME}] #settings_preset_openai 元素未找到，无法应用预设`);
+        return;
+    }
+
+    const $option = $preset.find('option').filter(function () {
+        return $(this).text() === presetName;
+    });
+
+    if (!$option.length) {
+        toastr.warning(`绑定的聊天补全预设 "${presetName}" 不存在，请重新绑定`, '主题角色绑定');
+        return;
+    }
+
+    if ($preset.find('option:selected').text() === presetName) return;
+
+    $preset.val($option.val()).trigger('change');
+}
+
+/**
  * 应用绑定配置
  * @param {string} entityId
  */
@@ -272,6 +304,10 @@ function applyBinding(entityId) {
 
         if (binding.bgFitting) {
             applyBackgroundFitting(binding.bgFitting);
+        }
+
+        if (binding.apiPreset) {
+            applyApiPreset(binding.apiPreset);
         }
     } catch (e) {
         console.error(`[${EXTENSION_NAME}] 应用绑定配置时出错:`, e);
@@ -326,10 +362,31 @@ function getThemePresets() {
 }
 
 /**
+ * 获取聊天补全预设列表
+ * @returns {string[]}
+ */
+function getApiPresets() {
+    const $preset = $('#settings_preset_openai');
+    if (!$preset.length) {
+        return [];
+    }
+
+    const presets = [];
+    $preset.find('option').each(function () {
+        const text = $(this).text();
+        if (text && text !== 'Default') {
+            presets.push(text);
+        }
+    });
+    return presets;
+}
+
+/**
  * 构建设置面板
  * @param {string[]} themePresets
+ * @param {string[]} apiPresets
  */
-function buildSettingsPanel(themePresets) {
+function buildSettingsPanel(themePresets, apiPresets) {
     const $container = $('#extensions_settings');
     if (!$container.length) {
         console.warn(`[${EXTENSION_NAME}] #extensions_settings 未找到`);
@@ -341,6 +398,10 @@ function buildSettingsPanel(themePresets) {
     if (themeObserver) {
         themeObserver.disconnect();
         themeObserver = null;
+    }
+    if (presetObserver) {
+        presetObserver.disconnect();
+        presetObserver = null;
     }
 
     // 构建HTML
@@ -364,6 +425,7 @@ function buildSettingsPanel(themePresets) {
                                 <th>角色名</th>
                                 <th>主题名称</th>
                                 <th>背景样式</th>
+                                <th>预设</th>
                                 <th>绑定</th>
                                 <th>存储于角色卡</th>
                             </tr>
@@ -375,7 +437,7 @@ function buildSettingsPanel(themePresets) {
     for (const group of groups) {
         const entityId = `group_${group.id}`;
         const binding = extensionSettings.bindings[entityId] || {};
-        html += buildRow(entityId, group.name, binding, themePresets, true);
+        html += buildRow(entityId, group.name, binding, themePresets, apiPresets, true);
     }
 
     // 角色行
@@ -384,7 +446,7 @@ function buildSettingsPanel(themePresets) {
         const binding = extensionSettings.bindings[entityId] || {};
         const cardBinding = char.data?.extensions?.[EXTENSION_NAME];
         const hasCardData = !!cardBinding;
-        html += buildRow(entityId, char.name, binding, themePresets, false, hasCardData);
+        html += buildRow(entityId, char.name, binding, themePresets, apiPresets, false, hasCardData);
     }
 
     html += `
@@ -407,6 +469,11 @@ function buildSettingsPanel(themePresets) {
     if (!themePresets.length) {
         watchThemesDropdown();
     }
+
+    // 如果聊天补全预设列表为空，启动监视器等待其出现
+    if (!apiPresets.length) {
+        watchApiPresetsDropdown();
+    }
 }
 
 /**
@@ -415,21 +482,32 @@ function buildSettingsPanel(themePresets) {
  * @param {string} name
  * @param {object} binding
  * @param {string[]} themePresets
+ * @param {string[]} apiPresets
  * @param {boolean} isGroup
  * @param {boolean} [hasCardData=false]
  * @returns {string}
  */
-function buildRow(entityId, name, binding, themePresets, isGroup, hasCardData = false) {
+function buildRow(entityId, name, binding, themePresets, apiPresets, isGroup, hasCardData = false) {
     const hasTheme = themePresets.includes(binding.themePreset);
     const missingThemeOption = binding.themePreset && !hasTheme
         ? `<option value="${escapeHtml(binding.themePreset)}" selected>[已丢失] ${escapeHtml(binding.themePreset)}</option>`
-        : '';    
+        : '';
+
     const themeOptions = themePresets.map(p =>
         `<option value="${escapeHtml(p)}" ${binding.themePreset === p ? 'selected' : ''}>${escapeHtml(p)}</option>`
     ).join('');
 
     const fittingSelect = BG_FITTING_OPTIONS.map(o =>
         `<option value="${o.value}" ${binding.bgFitting === o.value ? 'selected' : ''}>${o.label}</option>`
+    ).join('');
+
+    const hasPreset = apiPresets.includes(binding.apiPreset);
+    const missingPresetOption = binding.apiPreset && !hasPreset
+        ? `<option value="${escapeHtml(binding.apiPreset)}" selected>[已丢失] ${escapeHtml(binding.apiPreset)}</option>`
+        : '';
+
+    const presetOptions = apiPresets.map(p =>
+        `<option value="${escapeHtml(p)}" ${binding.apiPreset === p ? 'selected' : ''}>${escapeHtml(p)}</option>`
     ).join('');
 
     const bindChecked = binding.bindEnabled ? 'checked' : '';
@@ -454,6 +532,13 @@ function buildRow(entityId, name, binding, themePresets, isGroup, hasCardData = 
                     ${fittingSelect}
                 </select>
             </td>
+            <td>
+                <select class="tcb-preset-select text_pole" ${!binding.bindEnabled ? 'disabled' : ''}>
+                    <option value="">（不绑定）</option>
+                    ${missingPresetOption}
+                    ${presetOptions}
+                </select>
+            </td>
             <td class="tcb-center">
                 <input type="checkbox" class="tcb-bind" ${bindChecked}>
             </td>
@@ -465,7 +550,7 @@ function buildRow(entityId, name, binding, themePresets, isGroup, hasCardData = 
 }
 
 /**
- * 绑定面板事件（事件委托）
+ * 绑定面板事件（使用事件委托）
  */
 function bindPanelEvents() {
     const $panel = $(`#${EXTENSION_NAME}-settings`);
@@ -475,26 +560,28 @@ function bindPanelEvents() {
     $panel.find('#tcb-enabled').on('change', function () {
         extensionSettings.enabled = $(this).prop('checked');
         saveLocalSettings();
+        console.log(`[${EXTENSION_NAME}] 扩展已${extensionSettings.enabled ? '启用' : '禁用'}`);
     });
 
-    // 绑定勾选框变化
+    // 事件委托：绑定勾选框变化
     $panel.find('.tcb-table tbody').on('change', '.tcb-bind', function () {
         const $row = $(this).closest('tr');
         const entityId = $row.data('entity-id');
         const checked = $(this).prop('checked');
 
-        $row.find('.tcb-theme-select, .tcb-fitting-select').prop('disabled', !checked);
+        $row.find('.tcb-theme-select, .tcb-fitting-select, .tcb-preset-select').prop('disabled', !checked);
 
         if (!checked) {
             $row.find('.tcb-theme-select').val('');
             $row.find('.tcb-fitting-select').val('');
+            $row.find('.tcb-preset-select').val('');
         }
 
         saveRowBinding($row, entityId);
     });
 
-    // 主题/背景样式/存储勾选框变化
-    $panel.find('.tcb-table tbody').on('change', '.tcb-theme-select, .tcb-fitting-select, .tcb-store', function () {
+    // 事件委托：主题/背景样式/预设/存储勾选框变化
+    $panel.find('.tcb-table tbody').on('change', '.tcb-theme-select, .tcb-fitting-select, .tcb-preset-select, .tcb-store', function () {
         const $row = $(this).closest('tr');
         const entityId = $row.data('entity-id');
         saveRowBinding($row, entityId);
@@ -510,6 +597,7 @@ async function saveRowBinding($row, entityId) {
     const binding = {
         themePreset: $row.find('.tcb-theme-select').val() || '',
         bgFitting: $row.find('.tcb-fitting-select').val() || '',
+        apiPreset: $row.find('.tcb-preset-select').val() || '',
         bindEnabled: $row.find('.tcb-bind').prop('checked'),
         storeInCard: $row.find('.tcb-store').prop('checked'),
     };
@@ -554,6 +642,37 @@ function watchThemesDropdown() {
 }
 
 /**
+ * 监视聊天补全预设下拉框出现，动态更新面板
+ */
+function watchApiPresetsDropdown() {
+    if (presetObserver) {
+        presetObserver.disconnect();
+    }
+
+    presetObserver = new MutationObserver((mutations, obs) => {
+        const $preset = $('#settings_preset_openai');
+        if ($preset.length) {
+            obs.disconnect();
+            presetObserver = null;
+            updateApiPresetsInPanel();
+        }
+    });
+
+    presetObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+    });
+
+    // 30秒后停止监视，避免长期性能开销
+    setTimeout(() => {
+        if (presetObserver) {
+            presetObserver.disconnect();
+            presetObserver = null;
+        }
+    }, 30000);
+}
+
+/**
  * 更新面板中的主题预设下拉框
  */
 function updateThemePresetsInPanel() {
@@ -581,7 +700,36 @@ function updateThemePresetsInPanel() {
 
         $select.prop('disabled', isDisabled);
     });
+}
 
+/**
+ * 更新面板中的聊天补全预设下拉框
+ */
+function updateApiPresetsInPanel() {
+    const apiPresets = getApiPresets();
+    if (!apiPresets.length) return;
+
+    const $panel = $(`#${EXTENSION_NAME}-settings`);
+    if (!$panel.length) return;
+
+    $panel.find('.tcb-preset-select').each(function () {
+        const $select = $(this);
+        const currentValue = $select.val();
+        const isDisabled = $select.prop('disabled');
+
+        $select.empty();
+        $select.append('<option value="">（不绑定）</option>');
+
+        for (const preset of apiPresets) {
+            $select.append(`<option value="${escapeHtml(preset)}">${escapeHtml(preset)}</option>`);
+        }
+
+        if (apiPresets.includes(currentValue)) {
+            $select.val(currentValue);
+        }
+
+        $select.prop('disabled', isDisabled);
+    });
 }
 
 /**
@@ -595,7 +743,8 @@ function tryBuildSettingsPanel() {
     }
 
     const themePresets = getThemePresets();
-    buildSettingsPanel(themePresets);
+    const apiPresets = getApiPresets();
+    buildSettingsPanel(themePresets, apiPresets);
 }
 
 // ========== 初始化 ==========
@@ -604,6 +753,7 @@ function tryBuildSettingsPanel() {
  * 扩展初始化
  */
 function initExtension() {
+
     // 加载本地设置
     extensionSettings = loadLocalSettings();
 
