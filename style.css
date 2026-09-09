@@ -4,7 +4,7 @@ Licensed under AGPL-3.0
 Derivative works must retain attribution to Thirteen-Moons
 ========================= */
 
-/* Theme Character Bind v1.0.0- 扩展样式 */
+/* Theme Character Bind v1.0.1- 扩展样式 */
 
 #theme-character-bind-settings {
     color: var(--SmartThemeBodyColor);
@@ -91,7 +91,8 @@ Derivative works must retain attribution to Thirteen-Moons
 }
 
 .tcb-theme-select,
-.tcb-fitting-select {
+.tcb-fitting-select,
+.tcb-preset-select {
     width: 100%;
     min-width: 90px;
     font-size: 0.9em;
