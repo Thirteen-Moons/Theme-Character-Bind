@@ -4,7 +4,7 @@
 
 A lightweight extension for SillyTavern designed to enhance your UI experience with ease.<br>
 
-**Version**: 1.0.0 | **Author**: Thirteen-Moons
+**Version**: 1.0.1 | **Author**: Thirteen-Moons
 
 <br>
 
@@ -15,7 +15,9 @@ A lightweight extension for SillyTavern designed to enhance your UI experience w
 - Bind characters and groups to your preferred theme presets, custom CSS, and background display modes
 - **Auto-switch** bound styling when switching characters
 - **Persistent binding** — won't be lost when changing devices
+- Bind the character to the preset (i.e., sampling parameters, system prompts, etc. in the AI response settings)
 - Can be exported and imported along with character cards (optional)
+- All bindings are optional
 - Replacing a binding automatically overwrites old data, leaving no stale entries behind
 
 <br>
@@ -32,6 +34,12 @@ A lightweight extension for SillyTavern designed to enhance your UI experience w
    > When switching to a new browser or device, simply enable the extension and open the character's chat page — all previously saved styling presets will sync automatically. No manual reconfiguration needed.
 6. If a character card already contains a saved binding, a 📦 icon will appear next to the character name for quick visual reference.
 
+<br>
+
+## 🖊 Changelog
+### v 1.0.1
+- **New feature**: Bind presets (like sampling parameters, system prompts, etc. in AI response settings) to characters
+  
 <br>
 
 ---
